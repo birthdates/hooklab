@@ -1,0 +1,19 @@
+# Binaries & build outputs
+/hooklab
+/dist/
+/bin/
+*.exe
+*.out
+*.test
+
+# Local runtime state
+.hooklab/
+hooklab-data.json
+*.tmp
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

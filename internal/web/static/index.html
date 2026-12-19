@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HookLab — Local Webhook Inspector & Replay Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo-dot"></span>
+        <h1>HookLab</h1>
+        <span class="badge" id="version-badge">v0.1.0</span>
+        <span class="live-pill" id="live-status"><span class="pulse"></span>Live</span>
+      </div>
+      <div class="topbar-actions">
+        <div class="search-wrap">
+          <input id="search-input" type="search" placeholder="Search payloads, headers, IDs…  (/)" />
+        </div>
+        <button class="btn" id="btn-undo" title="Undo (z)">Undo</button>
+        <button class="btn" id="btn-redo" title="Redo (Z)">Redo</button>
+        <button class="btn" id="btn-theme" title="Toggle theme (t)">Theme</button>
+        <button class="btn" id="btn-help" title="Keyboard shortcuts (?)">?</button>
+        <button class="btn primary" id="btn-new-endpoint">+ Endpoint</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Sidebar: Endpoints & Rules -->
+      <aside class="sidebar">
+        <div class="sidebar-section">
+          <div class="section-head">
+            <span>Endpoints</span>
+            <span class="muted" id="endpoint-count">0</span>
+          </div>
+          <ul class="ep-list" id="endpoint-list"></ul>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-head">
+            <span>Rules</span>
+            <button class="mini-btn" id="btn-new-rule">+ Add</button>
+          </div>
+          <ul class="rule-list" id="rule-list"></ul>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="ingest-hint">
+            <span class="muted">Ingest URL</span>
+            <code id="ingest-url">http://localhost:8787/in/github-push</code>
+            <button class="mini-btn" id="btn-copy-ingest">Copy</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Middle: Deliveries stream -->
+      <section class="feed">
+        <div class="feed-head">
+          <div>
+            <strong id="feed-title">All Deliveries</strong>
+            <span class="muted" id="feed-count">0 events</span>
+          </div>
+          <div class="feed-actions">
+            <button class="mini-btn" id="btn-diff-mode" title="Diff selected with another (d)">Diff</button>
+            <button class="mini-btn danger" id="btn-clear-feed">Clear</button>
+          </div>
+        </div>
+        <div class="delivery-list" id="delivery-list"></div>
+      </section>
+
+      <!-- Right: Inspector -->
+      <section class="inspector" id="inspector">
+        <div class="empty-state" id="inspector-empty">
+          <p>Select a webhook delivery to inspect headers, payload, signature verification, replay history, or diff.</p>
+        </div>
+        <div id="inspector-content" class="hidden">
+          <div class="inspector-head">
+            <div>
+              <span class="method-pill" id="insp-method">POST</span>
+              <strong id="insp-path">/in/github-push</strong>
+              <span class="sig-pill" id="insp-sig"></span>
+            </div>
+            <div class="inspector-actions">
+              <button class="btn" id="btn-curl">Copy cURL</button>
+              <button class="btn primary" id="btn-replay">Replay (r)</button>
+              <button class="btn danger" id="btn-delete">Delete</button>
+            </div>
+          </div>
+
+          <div class="meta-bar" id="insp-meta"></div>
+
+          <div class="tabs">
+            <button class="tab active" data-tab="body">Body</button>
+            <button class="tab" data-tab="headers">Headers</button>
+            <button class="tab" data-tab="signature">Signature</button>
+            <button class="tab" data-tab="replays">Replays</button>
+            <button class="tab" data-tab="diff">Diff</button>
+          </div>
+
+          <div class="tab-panel" id="tab-body">
+            <pre class="code-box" id="insp-body"></pre>
+          </div>
+          <div class="tab-panel hidden" id="tab-headers">
+            <table class="kv-table" id="insp-headers"></table>
+          </div>
+          <div class="tab-panel hidden" id="tab-signature">
+            <div class="sig-detail" id="insp-sig-detail"></div>
+          </div>
+          <div class="tab-panel hidden" id="tab-replays">
+            <div id="insp-replays"></div>
+          </div>
+          <div class="tab-panel hidden" id="tab-diff">
+            <div class="diff-toolbar">
+              <label class="muted">Compare with:</label>
+              <select id="diff-select"></select>
+              <span class="muted" id="diff-stats"></span>
+            </div>
+            <pre class="diff-box" id="diff-output"></pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Replay Modal -->
+  <div class="modal-backdrop hidden" id="modal-replay">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Replay Webhook</h3>
+        <button class="mini-btn" data-close="modal-replay">Esc</button>
+      </div>
+      <div class="modal-body">
+        <label>Target URL
+          <input id="replay-url" type="url" placeholder="http://localhost:3000/webhook" />
+        </label>
+        <label>Method
+          <select id="replay-method">
+            <option>POST</option><option>PUT</option><option>PATCH</option><option>GET</option><option>DELETE</option>
+          </select>
+        </label>
+        <label>Body
+          <textarea id="replay-body" rows="8"></textarea>
+        </label>
+        <div class="modal-result hidden" id="replay-result"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="modal-replay">Cancel</button>
+        <button class="btn primary" id="btn-replay-send">Send Replay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Endpoint Modal -->
+  <div class="modal-backdrop hidden" id="modal-endpoint">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Create Endpoint</h3>
+        <button class="mini-btn" data-close="modal-endpoint">Esc</button>
+      </div>
+      <div class="modal-body">
+        <label>Slug <input id="ep-slug" placeholder="payments-hook" /></label>
+        <label>Display Name <input id="ep-name" placeholder="Payments Webhook" /></label>
+        <label>Signing Secret (optional) <input id="ep-secret" placeholder="whsec_..." /></label>
+        <label>Signature Scheme
+          <select id="ep-scheme">
+            <option value="github">GitHub (X-Hub-Signature-256)</option>
+            <option value="stripe">Stripe (Stripe-Signature)</option>
+            <option value="hmac-sha256">Custom HMAC-SHA256</option>
+            <option value="hmac-sha1">Custom HMAC-SHA1</option>
+          </select>
+        </label>
+        <label>Auto-Forward URL (optional) <input id="ep-forward" placeholder="http://localhost:3000/webhooks" /></label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="modal-endpoint">Cancel</button>
+        <button class="btn primary" id="btn-ep-save">Save Endpoint</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Rule Modal -->
+  <div class="modal-backdrop hidden" id="modal-rule">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Create Rule</h3>
+        <button class="mini-btn" data-close="modal-rule">Esc</button>
+      </div>
+      <div class="modal-body">
+        <label>Rule Name <input id="rule-name" placeholder="Forward Stripe invoices" /></label>
+        <label>Endpoint Slug (* for all) <input id="rule-endpoint" value="*" /></label>
+        <label>Body Contains (optional) <input id="rule-contains" placeholder="invoice.paid" /></label>
+        <label>Forward Target URL (optional) <input id="rule-target" placeholder="http://localhost:3000/billing" /></label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="modal-rule">Cancel</button>
+        <button class="btn primary" id="btn-rule-save">Save Rule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="modal-backdrop hidden" id="modal-help">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Keyboard Shortcuts</h3>
+        <button class="mini-btn" data-close="modal-help">Esc</button>
+      </div>
+      <div class="modal-body shortcuts">
+        <div><kbd>j</kbd> / <kbd>k</kbd><span>Next / previous delivery</span></div>
+        <div><kbd>/</kbd><span>Focus search box</span></div>
+        <div><kbd>r</kbd><span>Replay selected delivery</span></div>
+        <div><kbd>d</kbd><span>Open payload diff tab</span></div>
+        <div><kbd>t</kbd><span>Toggle dark / light theme</span></div>
+        <div><kbd>z</kbd> / <kbd>Z</kbd><span>Undo / redo last change</span></div>
+        <div><kbd>?</kbd><span>Toggle this help overlay</span></div>
+        <div><kbd>Esc</kbd><span>Close active modal</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
